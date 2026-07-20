@@ -13,7 +13,7 @@ powershell -NoProfile -Command ^"$k='%CLASS_KEY%'; $v=(Get-ItemProperty -Path $k
 echo [2/3] Delete service + driver files...
 sc delete SsdFilter
 reg delete "HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter" /f
-del C:\Windows\System32\drivers\KMDFSSDFilter.sys
+del C:\Windows\System32\drivers\WDMSSDFilter.sys
 
 echo [3/3] Verify...
 reg query "HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e967-e325-11ce-bfc1-08002be10318}" /v UpperFilters

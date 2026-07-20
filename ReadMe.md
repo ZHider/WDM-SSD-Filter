@@ -20,8 +20,8 @@ SsdFilter 是一个 Windows 内核过滤器驱动，挂载在磁盘类驱动栈�
 ## 2. 文件清单
 
 ```
-KMDFSSDFilter.sys    内核驱动
-KMDFSSDFilter.inf    驱动安装信息
+WDMSSDFilter.sys    内核驱动
+WDMSSDFilter.inf    驱动安装信息
 install.bat          安装脚本
 uninstall.bat        卸载脚本
 update.bat           驱动更新脚本（仅替换 .sys）
@@ -42,7 +42,7 @@ bcdedit /set testsigning on
 REM 生成测试证书（一次性）
 makecert -r -pe -ss PrivateCertStore -n "CN=SsdFilterTest" SsdFilterTest.cer
 REM 签名驱动
-signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 KMDFSSDFilter.sys
+signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 WDMSSDFilter.sys
 ```
 
 **方案 B：EV 代码签名证书（生产部署）**
@@ -71,7 +71,7 @@ signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 KMDFSSDFilter
 | 步骤 | 操作 |
 |------|------|
 | 1/4 | 清理旧服务、注册表 |
-| 2/4 | 复制 `KMDFSSDFilter.sys` 到 `C:\Windows\System32\drivers\`，创建 Boot-Start 服务 |
+| 2/4 | 复制 `WDMSSDFilter.sys` 到 `C:\Windows\System32\drivers\`，创建 Boot-Start 服务 |
 | 3/4 | 写入 `TargetDisks` 和 `LogEnabled` 注册表项，添加到 `UpperFilters` |
 | 4/4 | 验证服务状态及 `UpperFilters` |
 

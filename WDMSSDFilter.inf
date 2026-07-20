@@ -7,7 +7,7 @@ Class       = DiskDrive
 ClassGuid   = {4d36e967-e325-11ce-bfc1-08002be10318}
 Provider    = %ProviderName%
 DriverVer   = 01/15/2024,1.0.0.0
-CatalogFile = KMDFSSDFilter.cat
+CatalogFile = WDMSSDFilter.cat
 PnpLockdown = 1
 
 [DestinationDirs]
@@ -17,7 +17,7 @@ DefaultDestDir = 13
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-KMDFSSDFilter.sys = 1,,
+WDMSSDFilter.sys = 1,,
 
 [DefaultInstall.NT$ARCH$]
 CopyFiles = SsdFilter.CopyFiles
@@ -30,11 +30,11 @@ DisplayName    = %SsdFilter.SvcDesc%
 ServiceType    = 1
 StartType      = 0
 ErrorControl   = 1
-ServiceBinary  = %13%\KMDFSSDFilter.sys
+ServiceBinary  = %13%\WDMSSDFilter.sys
 Group          = "SCSI Class"
 
 [SsdFilter.CopyFiles]
-KMDFSSDFilter.sys
+WDMSSDFilter.sys
 
 [Strings]
 ProviderName         = "Custom"

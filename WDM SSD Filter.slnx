@@ -3,7 +3,7 @@
     <Platform Name="ARM64" />
     <Platform Name="x64" />
   </Configurations>
-  <Project Path="KMDF SSD Filter.vcxproj">
+  <Project Path="WDM SSD Filter.vcxproj" Id="961c2c04-b1c1-eae5-ab3c-4d098b4aa019">
     <Deploy />
   </Project>
 </Solution>

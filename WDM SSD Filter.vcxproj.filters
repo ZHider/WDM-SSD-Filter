@@ -22,7 +22,7 @@
     <None Include="ReadMe.md" />
   </ItemGroup>
   <ItemGroup>
-    <Inf Include="KMDFSSDFilter.inf">
+    <Inf Include="WDMSSDFilter.inf">
       <Filter>Driver Files</Filter>
     </Inf>
   </ItemGroup>

@@ -11,10 +11,10 @@ set /p OK="Continue? [y/N]: "
 if /i not "%OK%"=="y" exit /b
 
 echo [1/1] Replace driver...
-copy /Y KMDFSSDFilter.sys C:\Windows\System32\drivers\
+copy /Y WDMSSDFilter.sys C:\Windows\System32\drivers\
 
 echo [2/2] Verify...
-dir C:\Windows\System32\drivers\KMDFSSDFilter.sys
+dir C:\Windows\System32\drivers\WDMSSDFilter.sys
 echo.
 echo ============================================
 echo   Update complete. REBOOT NOW.

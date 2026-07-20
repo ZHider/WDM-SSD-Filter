@@ -8,8 +8,8 @@ echo.
 set TARGET_DISKS=VMware, VMware Virtual S
 
 echo [1/3] Install...
-copy /Y KMDFSSDFilter.sys C:\Windows\System32\drivers\
-sc create SsdFilter type= kernel start= boot binPath= \SystemRoot\System32\drivers\KMDFSSDFilter.sys group= "SCSI Class"
+copy /Y WDMSSDFilter.sys C:\Windows\System32\drivers\
+sc create SsdFilter type= kernel start= boot binPath= \SystemRoot\System32\drivers\WDMSSDFilter.sys group= "SCSI Class"
 
 echo [2/3] Configure...
 reg add "HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters" /v TargetDisks /t REG_MULTI_SZ /d "%TARGET_DISKS%" /f
