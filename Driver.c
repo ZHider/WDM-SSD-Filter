@@ -1,169 +1,77 @@
 /*++
-Module Name: Driver.c
-Abstract: DriverEntry, EvtDeviceAdd, EvtDevicePrepareHardware,
-          and cleanup.  The main entry point — loads as a DiskDrive
-          class upper filter, identifies target disks at PnP start,
-          and arms IOCTL interception for matching devices.
+Module Name: Driver.c — Capture DeviceDesc, lazy match in dispatch
 --*/
 
 #include "Driver.h"
 
 #ifdef ALLOC_PRAGMA
 #pragma alloc_text(INIT, DriverEntry)
-#pragma alloc_text(PAGE, EvtDeviceAdd)
-#pragma alloc_text(PAGE, EvtDevicePrepareHardware)
-#pragma alloc_text(PAGE, EvtDriverContextCleanup)
 #endif
 
-/* ═══════════════════════════════════════════════════════════════════
- *  DriverEntry
- * ═══════════════════════════════════════════════════════════════════ */
 NTSTATUS DriverEntry(
     _In_ PDRIVER_OBJECT  DriverObject,
     _In_ PUNICODE_STRING RegistryPath)
 {
-    WDF_DRIVER_CONFIG config;
-    WDF_OBJECT_ATTRIBUTES attributes;
-    WDFDRIVER driver;
-    NTSTATUS status;
-
-    DBG_INFO("========================================");
-    DBG_INFO("  SsdFilter Driver Loading");
-    DBG_INFO("  Build: %s %s", __DATE__, __TIME__);
-    DBG_INFO("  RegistryPath: %wZ", RegistryPath);
-    DBG_INFO("========================================");
-
-    WDF_OBJECT_ATTRIBUTES_INIT(&attributes);
-    attributes.EvtCleanupCallback = EvtDriverContextCleanup;
-
-    WDF_DRIVER_CONFIG_INIT(&config, EvtDeviceAdd);
-
-    status = WdfDriverCreate(DriverObject, RegistryPath,
-                             &attributes, &config, &driver);
-    if (!NT_SUCCESS(status)) {
-        DBG_ERR("WdfDriverCreate failed: 0x%08X", status);
-        return status;
-    }
-
-    DBG_INFO("DriverEntry: SUCCESS");
+    UNREFERENCED_PARAMETER(RegistryPath);
+    DriverObject->DriverExtension->AddDevice = SsdFilterAddDevice;
+    DriverObject->DriverUnload = SsdFilterUnload;
+    for (ULONG i = 0; i <= IRP_MJ_MAXIMUM_FUNCTION; i++)
+        DriverObject->MajorFunction[i] = SsdFilterPassThrough;
+    DriverObject->MajorFunction[IRP_MJ_DEVICE_CONTROL] = SsdFilterDispatch;
     return STATUS_SUCCESS;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
- *  EvtDeviceAdd — called for each DiskDrive instance discovered by PnP
- * ═══════════════════════════════════════════════════════════════════ */
-NTSTATUS EvtDeviceAdd(
-    _In_    WDFDRIVER       Driver,
-    _Inout_ PWDFDEVICE_INIT DeviceInit)
+NTSTATUS SsdFilterAddDevice(
+    _In_ PDRIVER_OBJECT DriverObject,
+    _In_ PDEVICE_OBJECT Pdo)
 {
-    UNREFERENCED_PARAMETER(Driver);
-    PAGED_CODE();
-
-    DBG_INFO("EvtDeviceAdd: new disk device arriving");
-    return FilterDeviceCreate(DeviceInit);
-}
-
-/* ═══════════════════════════════════════════════════════════════════
- *  EvtDevicePrepareHardware — hardware resources assigned.
- *  We query the disk identity here and check against the registry
- *  target list to decide whether to spoof this disk as SSD.
- * ═══════════════════════════════════════════════════════════════════ */
-NTSTATUS EvtDevicePrepareHardware(
-    _In_ WDFDEVICE      Device,
-    _In_ WDFCMRESLIST   ResourcesRaw,
-    _In_ WDFCMRESLIST   ResourcesTranslated)
-{
-    PFILTER_DEVICE_CONTEXT ctx = FilterGetContext(Device);
+    PDEVICE_OBJECT filterDev = NULL;
     NTSTATUS status;
-    BOOLEAN  hasSeekPenalty = TRUE;
-    BOOLEAN  hasTrim        = FALSE;
-    WCHAR    serialW[64]    = { 0 };
 
-    UNREFERENCED_PARAMETER(ResourcesRaw);
-    UNREFERENCED_PARAMETER(ResourcesTranslated);
-    PAGED_CODE();
-
-    DBG_INFO("EvtDevicePrepareHardware: querying disk identity...");
-
-    /* ── Query serial number, model, and original properties ── */
-    status = IdentifyQueryDiskInfo(
-        ctx->LowerTarget,
-        ctx->SerialNumber, sizeof(ctx->SerialNumber),
-        ctx->ModelNumber,  sizeof(ctx->ModelNumber),
-        &hasSeekPenalty, &hasTrim);
-
+    status = IoCreateDevice(DriverObject, sizeof(FILTER_DEVICE_EXTENSION),
+                            NULL, FILE_DEVICE_DISK, 0, FALSE, &filterDev);
     if (!NT_SUCCESS(status)) {
-        DBG_WARN("  IdentifyQueryDiskInfo failed: 0x%08X (will not filter)", status);
-        ctx->IsTargetDisk = FALSE;
-        return STATUS_SUCCESS;  /* Don't block device start */
+        /* Never fail AddDevice — would crash the disk stack */
+        return STATUS_SUCCESS;
     }
 
-    ctx->OriginalSeekPenalty = hasSeekPenalty;
-    ctx->OriginalTrimEnabled = hasTrim;
+    PFILTER_DEVICE_EXTENSION dx = (PFILTER_DEVICE_EXTENSION)filterDev->DeviceExtension;
+    RtlZeroMemory(dx, sizeof(*dx));
 
-    DBG_INFO("  Disk Info Summary:");
-    DBG_INFO("    Model        = \"%s\"", ctx->ModelNumber);
-    DBG_INFO("    Serial       = \"%s\"", ctx->SerialNumber);
-    DBG_INFO("    SeekPenalty  = %d", hasSeekPenalty);
-    DBG_INFO("    TrimEnabled  = %d", hasTrim);
+    dx->LowerDevice = IoAttachDeviceToDeviceStack(filterDev, Pdo);
+    if (!dx->LowerDevice) {
+        IoDeleteDevice(filterDev);
+        return STATUS_SUCCESS;  /* skip this disk, don't crash the stack */
+    }
 
-    /* ── Get physical disk number ── */
+    filterDev->Flags |= (dx->LowerDevice->Flags & (DO_BUFFERED_IO | DO_DIRECT_IO | DO_POWER_PAGABLE));
+    filterDev->Flags &= ~DO_DEVICE_INITIALIZING;
+
+    /* Capture device description */
     {
-        STORAGE_DEVICE_NUMBER sdn = { 0 };
-        WDF_MEMORY_DESCRIPTOR outDesc;
-        ULONG_PTR returned = 0;
-
-        WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&outDesc, &sdn, sizeof(sdn));
-        status = WdfIoTargetSendIoctlSynchronously(
-            ctx->LowerTarget, NULL,
-            IOCTL_STORAGE_GET_DEVICE_NUMBER,
-            NULL, &outDesc, NULL, &returned);
-
-        if (NT_SUCCESS(status)) {
-            ctx->DiskNumber = sdn.DeviceNumber;
-            DBG_INFO("    DiskNumber   = %lu (PhysicalDrive%lu)",
-                     sdn.DeviceNumber, sdn.DeviceNumber);
-        } else {
-            DBG_WARN("    IOCTL_STORAGE_GET_DEVICE_NUMBER failed: 0x%08X", status);
+        WCHAR desc[128] = { 0 };
+        ULONG len = 0;
+        if (NT_SUCCESS(IoGetDeviceProperty(Pdo, DevicePropertyDeviceDescription,
+                sizeof(desc) - sizeof(WCHAR), desc, &len)) && len > 0) {
+            RtlStringCchCopyW(dx->DeviceDesc, ARRAYSIZE(dx->DeviceDesc), desc);
         }
-    }
-
-    /* ── Convert ANSI serial to Unicode for registry matching ── */
-    {
-        ANSI_STRING ansiStr;
-        UNICODE_STRING uniStr;
-        RtlInitAnsiString(&ansiStr, ctx->SerialNumber);
-        uniStr.Buffer = serialW;
-        uniStr.MaximumLength = sizeof(serialW);
-        uniStr.Length = 0;
-        status = RtlAnsiStringToUnicodeString(&uniStr, &ansiStr, FALSE);
-        if (!NT_SUCCESS(status)) {
-            DBG_WARN("  RtlAnsiStringToUnicodeString failed: 0x%08X", status);
-            serialW[0] = L'\0';
-        }
-    }
-
-    /* ── Check registry: is this disk targeted? ── */
-    ctx->IsTargetDisk = RegistryIsDiskTargeted(serialW, ctx->DiskNumber);
-
-    if (ctx->IsTargetDisk) {
-        DBG_INFO("  *** THIS DISK IS TARGETED FOR SSD SPOOFING ***");
-        DBG_INFO("  *** SeekPenalty will be forced FALSE        ***");
-        DBG_INFO("  *** Trim will be forced TRUE                ***");
-        DBG_INFO("  *** Rotation Rate will be forced Non-Rotating ***");
-    } else {
-        DBG_INFO("  This disk is NOT in target list, pass-through mode");
     }
 
     return STATUS_SUCCESS;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
- *  EvtDriverContextCleanup — driver unloading
- * ═══════════════════════════════════════════════════════════════════ */
-VOID EvtDriverContextCleanup(_In_ WDFOBJECT DriverObject)
+NTSTATUS SsdFilterPassThrough(_In_ PDEVICE_OBJECT DeviceObject, _Inout_ PIRP Irp)
+{
+    PFILTER_DEVICE_EXTENSION dx = (PFILTER_DEVICE_EXTENSION)DeviceObject->DeviceExtension;
+    if (!dx->LowerDevice) {
+        Irp->IoStatus.Status = STATUS_NO_SUCH_DEVICE;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_NO_SUCH_DEVICE;
+    }
+    IoSkipCurrentIrpStackLocation(Irp);
+    return IoCallDriver(dx->LowerDevice, Irp);
+}
+VOID SsdFilterUnload(_In_ PDRIVER_OBJECT DriverObject)
 {
     UNREFERENCED_PARAMETER(DriverObject);
-    PAGED_CODE();
-    DBG_INFO("SsdFilter driver unloaded");
 }

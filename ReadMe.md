@@ -20,9 +20,9 @@ Windows 判断 SSD/HDD 主要依据三个属性：
 - 任务管理器 → MediaType 显示 "SSD"
 - `Get-PhysicalDisk` → MediaType = SSD
 
-## 前提条件
+## 系统要求
 
-- Windows 11 x64
+- **Windows 10 1903+ (10.0.18362+) / Windows 11**
 - **测试签名模式**（开发/测试阶段）：
 
 ```powershell
@@ -38,7 +38,7 @@ bcdedit /set testsigning on
 
 ### 1. 编译
 
-- Visual Studio 2022 + WDK 10.0.22621+
+- Visual Studio 2022+ + WDK 10.0.26100+
 - 打开 `KMDF SSD Filter.slnx`
 - 选择 `Debug | x64` 或 `Release | x64`
 - 生成 → 生成解决方案
@@ -62,9 +62,23 @@ signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 SsdFilter.sys
 pnputil /add-driver KMDFSSDFilter.inf /install
 ```
 
-### 4. 重启
+## 项目结构
 
-驱动作为 DiskDrive 类过滤器，重启后自动加载到每个磁盘设备上。
+```
+SsdFilter/
+├── Driver.h              # 主头文件 — 类型、宏、函数声明
+├── Driver.c              # DriverEntry, EvtDeviceAdd, EvtDevicePrepareHardware
+├── Device.c / Device.h   # FilterDeviceCreate — 过滤设备创建
+├── Queue.c / Queue.h     # I/O 队列 + IOCTL 分发 + 完成例程
+├── filter.c              # 核心拦截: SeekPenalty/Trim/ATA Word217/SCSI VPD
+├── identify.c            # 磁盘身份查询 (序列号/型号/原始属性)
+├── registry.c            # 注册表目标磁盘列表读取与匹配
+├── debug.c               # DbgPrintEx 调试输出辅助
+├── KMDFSSDFilter.inf     # DiskDrive 类 Upper Filter (AddFilter 声明式)
+└── KMDF SSD Filter.vcxproj
+```
+
+> `Public.h` / `Trace.h` 为最小化包装，WPP 已禁用，调试走 `DbgPrintEx`。
 
 ## 配置目标磁盘
 

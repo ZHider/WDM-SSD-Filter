@@ -1,12 +1,12 @@
 ;
-; SsdFilter.inf — SSD spoofing upper filter (Win10 1903+ / Win11)
+; SsdFilter.inf — SSD spoofing upper filter (WDM, Boot-Start)
 ;
 [Version]
 Signature   = "$WINDOWS NT$"
 Class       = DiskDrive
 ClassGuid   = {4d36e967-e325-11ce-bfc1-08002be10318}
 Provider    = %ProviderName%
-DriverVer   = 07/20/2026,1.0.0.0
+DriverVer   = 01/15/2024,1.0.0.0
 CatalogFile = KMDFSSDFilter.cat
 PnpLockdown = 1
 
@@ -17,43 +17,22 @@ DefaultDestDir = 13
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-KMDFSSDFilter.sys  = 1,,
+KMDFSSDFilter.sys = 1,,
 
-[Manufacturer]
-%StdMfg% = Standard,NT$ARCH$.10.0...18362
-
-[Standard.NT$ARCH$.10.0...18362]
-%SsdFilter.DeviceDesc% = SsdFilter_Install, *
-
-; ---- DDInstall: base section ----
-[SsdFilter_Install.NT$ARCH$]
+[DefaultInstall.NT$ARCH$]
 CopyFiles = SsdFilter.CopyFiles
 
-[SsdFilter_Install.NT$ARCH$.Services]
+[DefaultInstall.NT$ARCH$.Services]
 AddService = SsdFilter,0x2,SsdFilter_Service
 
-[SsdFilter_Install.NT$ARCH$.Wdf]
-KmdfService = SsdFilter, SsdFilter_wdfsect
-
-[SsdFilter_Install.NT$ARCH$.Filters]
-AddFilter = SsdFilter,, SsdFilter_FilterSection
-
-[SsdFilter_FilterSection]
-FilterPosition = Upper
-
-; ---- Service ----
 [SsdFilter_Service]
 DisplayName    = %SsdFilter.SvcDesc%
 ServiceType    = 1
-StartType      = 3
+StartType      = 0
 ErrorControl   = 1
 ServiceBinary  = %13%\KMDFSSDFilter.sys
+Group          = "SCSI Class"
 
-; ---- KMDF ----
-[SsdFilter_wdfsect]
-KmdfLibraryVersion = $KMDFVERSION$
-
-; ---- Copy ----
 [SsdFilter.CopyFiles]
 KMDFSSDFilter.sys
 
@@ -63,7 +42,3 @@ StdMfg               = "Standard disk drives"
 DiskName             = "SsdFilter Installation Disk"
 SsdFilter.DeviceDesc = "SSD Filter Driver"
 SsdFilter.SvcDesc    = "SSD Filter Driver Service"
-
-; TargetDisks registry (REG_MULTI_SZ) at:
-;   HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters
-; Formats: serial / "DiskNumber:N" / Model_Serial

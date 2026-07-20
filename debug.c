@@ -41,15 +41,12 @@ VOID DebugDumpDeviceDescriptor(_In_ PSTORAGE_DEVICE_DESCRIPTOR Desc)
                  (PCSTR)((PUCHAR)Desc + Desc->ProductIdOffset));
     }
 }
-
 VOID DebugDumpSeekPenalty(_In_ PDEVICE_SEEK_PENALTY_DESCRIPTOR Desc)
 {
-    DBG_INFO("  SeekPenalty: Version=%lu Size=%lu IncursSeekPenalty=%d",
-             Desc->Version, Desc->Size, Desc->IncursSeekPenalty);
+    UNREFERENCED_PARAMETER(Desc);
 }
 
 VOID DebugDumpTrim(_In_ PDEVICE_TRIM_DESCRIPTOR Desc)
 {
-    DBG_INFO("  Trim: Version=%lu Size=%lu TrimEnabled=%d",
-             Desc->Version, Desc->Size, Desc->TrimEnabled);
+    UNREFERENCED_PARAMETER(Desc);
 }
