@@ -1,204 +1,222 @@
-# SsdFilter — Windows 磁盘 SSD 伪装过滤驱动
+# SsdFilter 用户手册
 
-让 Windows 将指定的 HDD 机械硬盘识别为 SSD 固态硬盘。
+> WDM Boot-Start 磁盘过滤器，将指定 HDD 伪装为 SSD。
 
-## 原理
+## 1. 概述
 
-Windows 判断 SSD/HDD 主要依据三个属性：
+SsdFilter 是一个 Windows 内核过滤器驱动，挂载在磁盘类驱动栈上，拦截 `IOCTL_STORAGE_QUERY_PROPERTY`、ATA/SCSI 透传命令的返回结果，修改以下字段：
 
-| 属性 | HDD 值 | 伪装为 SSD |
-|------|--------|-----------|
-| `IncursSeekPenalty` (寻道惩罚) | `1` | `0` |
-| `TrimEnabled` (TRIM 支持) | `0` | `1` |
-| ATA Word 217 (旋转速率) | `7200` / 非 1 | `0x0001` (非旋转) |
+| 属性 | 原值 | 改值 | 效果 |
+|------|------|------|------|
+| `IncursSeekPenalty` | 1 | 0 | 声明为非旋转介质 |
+| `TrimEnabled` | 0 | 1 | 声明支持 TRIM |
+| ATA Word 217 (旋转速率) | HDD 值 | 0x0001 | 声明为 SSD |
+| SCSI VPD 0xB1 (旋转速率) | HDD 值 | 0x0001 | 声明为 SSD |
 
-本驱动作为 DiskDrive 类上层过滤器，拦截 `IOCTL_STORAGE_QUERY_PROPERTY` 的完成响应并篡改以上字段。**不修改硬盘固件**，仅影响 Windows 操作系统层面的判断。
+**工作原理**：驱动随系统启动加载（`StartType=0`），对每个磁盘设备自动识别，并仅对注册表 `TargetDisks` 中列出的磁盘执行伪装。
 
-效果：
-- 设备管理器 → 磁盘属性 → 显示为"固态硬盘"
-- 优化驱动器 (dfrgui) → 执行 TRIM 而非碎片整理
-- 任务管理器 → MediaType 显示 "SSD"
-- `Get-PhysicalDisk` → MediaType = SSD
+---
 
-## 系统要求
+## 2. 文件清单
 
-- **Windows 10 1903+ (10.0.18362+) / Windows 11**
-- **测试签名模式**（开发/测试阶段）：
+```
+KMDFSSDFilter.sys    内核驱动
+KMDFSSDFilter.inf    驱动安装信息
+install.bat          安装脚本
+uninstall.bat        卸载脚本
+update.bat           驱动更新脚本（仅替换 .sys）
+readlog.exe          环形缓冲区日志读取工具
+```
 
-```powershell
-# 以管理员身份运行，然后重启
+## 2.1 驱动签名要求
+
+Windows 10 1607+ 强制驱动签名验证。加载本驱动需要以下任一条件：
+
+**方案 A：测试模式（开发/个人使用）**
+```cmd
+REM 管理员执行
 bcdedit /set testsigning on
 ```
+重启后桌面右下角出现"测试模式"水印。然后用测试证书签名即可加载：
+```cmd
+REM 生成测试证书（一次性）
+makecert -r -pe -ss PrivateCertStore -n "CN=SsdFilterTest" SsdFilterTest.cer
+REM 签名驱动
+signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 KMDFSSDFilter.sys
+```
 
-右下角出现"测试模式"水印表示已启用。
+**方案 B：EV 代码签名证书（生产部署）**
+1. 购买 EV 代码签名证书（DigiCert / Sectigo，约 $300-500/年）
+2. 用 EV 证书签名 `.sys`
+3. 可选：提交 HLK 测试通过后微软签发 WHQL 签名
+4. 用户端无需任何特殊配置
 
-> 生产环境需 EV 代码签名证书 + WHQL 认证。
+> ⚠️ **禁止** `bcdedit /set nointegritychecks on`——禁用完整性检查比测试模式危险数倍。
 
-## 安装
+1. **签名驱动**（参照 [2.1 驱动签名要求](#21-驱动签名要求) 完成签名）。
 
-### 1. 编译
+2. **编辑 `install.bat`**，确认 `TARGET_DISKS` 变量：
+   set TARGET_DISKS=VMware, VMware Virtual S
+   ```
 
-- Visual Studio 2022+ + WDK 10.0.26100+
-- 打开 `KMDF SSD Filter.slnx`
-- 选择 `Debug | x64` 或 `Release | x64`
-- 生成 → 生成解决方案
+3. **以管理员身份运行**：
+   ```cmd
+   install.bat
+   ```
 
-### 2. 签名（测试）
+4. **重启系统**。
 
+### 安装脚本做了什么
+
+| 步骤 | 操作 |
+|------|------|
+| 1/4 | 清理旧服务、注册表 |
+| 2/4 | 复制 `KMDFSSDFilter.sys` 到 `C:\Windows\System32\drivers\`，创建 Boot-Start 服务 |
+| 3/4 | 写入 `TargetDisks` 和 `LogEnabled` 注册表项，添加到 `UpperFilters` |
+| 4/4 | 验证服务状态及 `UpperFilters` |
+
+---
+
+## 4. 配置
+
+所有配置项位于：
+```
+HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters
+```
+
+### 4.1 TargetDisks（必填）
+
+**类型**：`REG_MULTI_SZ`
+
+每条记录的匹配方式：
+
+| 格式 | 示例 | 匹配逻辑 |
+|------|------|----------|
+| 设备描述子串 | `VMware, VMware Virtual S` | 检查 `Vendor + " " + Product` 是否包含该子串 |
+| 磁盘编号 | `DiskNumber:0` | 精确匹配物理磁盘编号 |
+
+**多磁盘示例**：
+```
+VMware, VMware Virtual S
+DiskNumber:3
+```
+
+> **优先级**：磁盘编号匹配优先于子串匹配。
+
+**查看磁盘编号**：
 ```powershell
-# 创建测试证书（仅首次）
-MakeCert /r /pe /ss PrivateCertStore /n "CN=SsdFilterTest" SsdFilterTest.cer
-
-# 将证书导入受信任的根证书颁发机构
-certutil -addstore root SsdFilterTest.cer
-
-# 签名驱动
-signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 SsdFilter.sys
+Get-PhysicalDisk | Select DeviceNumber, FriendlyName, BusType, MediaType
 ```
 
-### 3. 安装驱动
-
-```powershell
-pnputil /add-driver KMDFSSDFilter.inf /install
+**查看 Vendor/Product（启用日志后）**：
+```cmd
+readlog.exe | findstr "Vendor="
 ```
 
-## 项目结构
+### 4.2 LogEnabled（可选）
 
-```
-SsdFilter/
-├── Driver.h              # 主头文件 — 类型、宏、函数声明
-├── Driver.c              # DriverEntry, EvtDeviceAdd, EvtDevicePrepareHardware
-├── Device.c / Device.h   # FilterDeviceCreate — 过滤设备创建
-├── Queue.c / Queue.h     # I/O 队列 + IOCTL 分发 + 完成例程
-├── filter.c              # 核心拦截: SeekPenalty/Trim/ATA Word217/SCSI VPD
-├── identify.c            # 磁盘身份查询 (序列号/型号/原始属性)
-├── registry.c            # 注册表目标磁盘列表读取与匹配
-├── debug.c               # DbgPrintEx 调试输出辅助
-├── KMDFSSDFilter.inf     # DiskDrive 类 Upper Filter (AddFilter 声明式)
-└── KMDF SSD Filter.vcxproj
-```
+**类型**：`REG_DWORD`
 
-> `Public.h` / `Trace.h` 为最小化包装，WPP 已禁用，调试走 `DbgPrintEx`。
+| 值 | 效果 |
+|----|------|
+| `1`（默认） | 分配 ~512 KB 环形缓冲区，记录诊断日志 |
+| `0` 或缺失 | 零内存开销，所有日志静默关闭 |
 
-## 配置目标磁盘
+> **生产环境建议设为 0**，节省非分页池内存。调试时设为 1，重启后生效。
 
-### 查看磁盘信息
+---
 
-先确认要伪装的磁盘：
+## 5. 日志
 
-```powershell
-Get-PhysicalDisk | Select-Object DeviceNumber, FriendlyName, SerialNumber, MediaType
+### 5.1 读取日志
+
+```cmd
+readlog.exe                # 输出到控制台
+readlog.exe C:\log.txt     # 保存到文件
 ```
 
-输出示例：
+### 5.2 日志格式
+
 ```
-DeviceNumber FriendlyName              SerialNumber          MediaType
------------- ------------              ------------          ---------
-           0 Samsung SSD 980 PRO       S5GXNF0T123456        SSD
-           1 WDC WD10EZEX-00WN4A0      WD-WCC3F0123456       HDD
-           2 ST2000DM008-2FR102        ZFL12345              HDD
-```
-
-### 设置注册表
-
-```powershell
-$key = "HKLM:\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters"
-New-Item -Path $key -Force
-
-# 指定要伪装的磁盘（支持三种格式）
-Set-ItemProperty -Path $key -Name "TargetDisks" -Value @(
-    "WD-WCC3F0123456",         # 按序列号匹配
-    "DiskNumber:2",            # 按磁盘编号匹配
-    "ST2000DM008-2FR102_ZFL12345"  # 按型号_序列号组合匹配
-) -Type MultiString
+[      1] DRIVER  :  42 | Ring-buffer logger initialized
+[      2] ADDDEV  :  69 | Attached 'Disk drive'
+[      5] COMPLETE:  70 | Vendor='VMware, ' Product='VMware Virtual S'
+[     25] COMPLETE: 106 | MATCH by DiskNumber: 0
+[     28] FILTER  :  42 | SeekPenalty: IncursSeekPenalty=1 -> FALSE
 ```
 
-> **优先级**：`DiskNumber:N` > 序列号精确匹配。建议用序列号匹配，磁盘编号在重启后可能变化。
+| 标签 | 含义 |
+|------|------|
+| `DRIVER` | `DriverEntry` / 控制设备初始化 |
+| `ADDDEV` | 每个磁盘的 `AddDevice` 阶段 |
+| `DISPATCH` | IOCTL 拦截决策 |
+| `COMPLETE` | 磁盘识别及匹配结果 |
+| `REGISTRY` | 注册表加载及匹配尝试 |
+| `FILTER` | 实际数据修补事件 |
 
-### 生效
+### 5.3 环形缓冲区
 
-```powershell
-# 重新扫描磁盘使配置生效
-pnputil /restart-device "SCSI\Disk&Ven_WDC&Prod_WD10EZEX-00WN4A0\..."
+- 容量：2048 条记录
+- 内存：非分页池，始终驻留
+- 满时自动覆盖最早记录
+- 通过 `\\.\SsdFilterLog` 控制设备读取
+
+---
+
+## 6. 更新驱动
+
+驱动已安装，仅需替换 `.sys` 文件：
+
+```cmd
+update.bat
 ```
 
-或直接**重启计算机**。
+> 重启后生效。注册表配置不受影响。
 
-## 验证
+---
 
-```powershell
-# 检查 MediaType 是否变为 SSD
-Get-PhysicalDisk -DeviceNumber 2 | Select-Object MediaType, BusType
+## 7. 卸载
 
-# 检查 TRIM 是否启用
-fsutil behavior query DisableDeleteNotify
-# 应返回 0（TRIM 启用）
-
-# 优化驱动器
-dfrgui
-# 目标磁盘应显示为"固态硬盘"
+```cmd
+uninstall.bat
 ```
 
-## 查看调试输出
+**注意**：卸载脚本会：
+1. 从 `UpperFilters` 中精确移除 `SsdFilter`（保留 `partmgr` 等其他过滤器）
+2. 删除服务及驱动文件
+3. **需要重启**彻底卸载
 
-驱动使用 `DbgPrintEx` 输出调试信息。查看方法：
+---
 
-### DebugView（推荐测试用）
+## 8. 注意事项
 
-1. 下载 [Sysinternals DebugView](https://learn.microsoft.com/sysinternals/downloads/debugview)
-2. 以管理员运行
-3. 菜单 → Capture → **Capture Kernel**（勾选）
-4. 过滤器：`SsdFilter`
+### 8.1 启动安全
 
-### 启用内核调试输出
+- 驱动设计为 **永不失败 AddDevice**：即使部分磁盘挂载失败，系统仍可正常启动
+- `UpperFilters` 列表中的 `partmgr` **不可删除**——卸载脚本已正确保护
 
-```powershell
-reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Debug Print Filter" /v IHVDRIVER /t REG_DWORD /d 0xFFFFFFFF /f
-```
+### 8.2 虚拟机兼容性
 
-重启后生效。
+| 虚拟总线 | BusType | 识别方式 |
+|----------|---------|----------|
+| VMware PVSCSI (SAS) | 10 | Vendor + Product |
+| VMware NVMe | 17 | 自动排除（不匹配） |
+| Hyper-V SCSI | — | 需根据实际 Vendor/Product 调整 |
 
-### Release vs Debug 日志量
+### 8.3 性能
 
-| 构建 | 日志级别 | 典型输出示例 |
-|------|---------|-------------|
-| Debug | TRACE（全量） | 每次 IOCTL 分发、每个 PropertyId 查询详情 |
-| Release | INFO（关键） | 加载/卸载、磁盘识别结果、拦截确认 |
+- 仅拦截 5 种 IOCTL 类型，其余全部直通
+- 匹配识别仅执行一次（首次 IOCTL 完成后缓存结果）
+- 禁用日志时零附加内存开销
 
-Release 典型输出：
-```
-[SsdFilter] INFO  ========================================
-[SsdFilter] INFO    SsdFilter Driver Loading
-[SsdFilter] INFO    Build: Jul 20 2026 16:30:00
-[SsdFilter] INFO  EvtDeviceAdd: new disk device arriving
-[SsdFilter] INFO    DiskNumber   = 2 (PhysicalDrive2)
-[SsdFilter] INFO    MATCH by SerialNumber: "WD-WCC3F0123456"
-[SsdFilter] INFO    *** THIS DISK IS TARGETED FOR SSD SPOOFING ***
-[SsdFilter] INFO    >>> INTERCEPT SeekPenalty: original=1 => forcing FALSE
-[SsdFilter] INFO    >>> SeekPenalty patched OK
-[SsdFilter] INFO    >>> INTERCEPT Trim: original=0 => forcing TRUE
-[SsdFilter] INFO    >>> Trim patched OK
-```
+### 8.4 调试
 
-## 卸载
+- **不要在生产环境启用内核调试器 `DbgPrint`**
+- 使用 `readlog.exe` 替代 `DbgView`——环形缓冲区在 BOOT_START 阶段即可工作
+- `LogEnabled=0` 完全消除日志子系统开销
 
-```powershell
-# 移除驱动
-pnputil /delete-driver KMDFSSDFilter.inf /uninstall
+### 8.5 已知限制
 
-# 关闭测试签名模式（如果不再需要）
-bcdedit /set testsigning off
-
-# 重启
-```
-
-## 常见问题
-
-**Q: 安装后磁盘没变化？**
-A: 检查注册表 `TargetDisks` 是否正确配置，确认序列号与 `Get-PhysicalDisk` 输出一致（注意大小写不敏感）。
-
-**Q: 第三方工具（CrystalDiskInfo 等）仍显示 HDD？**
-A: 正常。本驱动只拦截 Windows 的 IOCTL 查询，第三方工具可能直接用 ATA PASS-THROUGH 绕过驱动栈。驱动不支持时用 `Get-PhysicalDisk` 验证。
-
-**Q: 驱动加载失败？**
-A: 确认 `testsigning` 已启用、驱动已签名、Secure Boot 已关闭（或使用已签名的 shim）。
+- 仅支持 `BusTypeAta` / `BusTypeSata` 的 ATA Word 217 修补（SCSI/SAS/NVMe 通过 SeekPenalty + VPD 处理）
+- 需测试签名或 EV 签名才能加载
+- `SCSI Class` 组加载顺序固定，不与其他同类过滤器冲突
