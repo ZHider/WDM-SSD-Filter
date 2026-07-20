@@ -39,6 +39,13 @@ VOID SlogInit(VOID)
     RtlZeroMemory(g_LogBuffer, sizeof(*g_LogBuffer));
 }
 
+VOID TrimTrailingSpaceA(_In_ PCSTR Src, _Out_writes_(DstSize) PSTR Dst, _In_ size_t DstSize)
+{
+    size_t len = strlen(Src);
+    while (len > 0 && Src[len - 1] == ' ') len--;
+    RtlStringCchCopyNA(Dst, DstSize, Src, len);
+}
+
 VOID SlogCleanup(VOID)
 {
     if (g_ControlDevice) {

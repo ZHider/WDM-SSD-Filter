@@ -14,7 +14,6 @@
     <None Include="ReadMe.md" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="debug.c" />
     <ClCompile Include="dispatch.c" />
     <ClCompile Include="Driver.c" />
     <ClCompile Include="filter.c" />

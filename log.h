@@ -43,6 +43,7 @@ VOID SlogCleanup(VOID);
 VOID SlogWrite(_In_ USHORT Source, _In_ USHORT Line, _In_ PCSTR Format, ...);
 NTSTATUS SlogCreateControlDevice(_In_ PDRIVER_OBJECT DriverObject);
 NTSTATUS SlogHandleControlIrp(_Inout_ PIRP Irp);
+VOID TrimTrailingSpaceA(_In_ PCSTR Src, _Out_writes_(DstSize) PSTR Dst, _In_ size_t DstSize);
 #define LOG_DRV(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_DRIVER,   __LINE__, fmt, ##__VA_ARGS__); } while(0)
 #define LOG_ADD(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_ADDDEV,   __LINE__, fmt, ##__VA_ARGS__); } while(0)
 #define LOG_DIS(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_DISPATCH, __LINE__, fmt, ##__VA_ARGS__); } while(0)

@@ -2,8 +2,29 @@
 Module Name: filter.c — IOCTL data patching + ring-buffer logging
 --*/
 
+
 #include "Driver.h"
 #include "log.h"
+#include <ata.h>
+#include <ntddscsi.h>
+
+PCSTR DebugPropertyIdToString(_In_ STORAGE_PROPERTY_ID Id)
+{
+    switch (Id) {
+    case StorageDeviceProperty:              return "StorageDeviceProperty";
+    case StorageAdapterProperty:             return "StorageAdapterProperty";
+    case StorageDeviceIdProperty:            return "StorageDeviceIdProperty";
+    case StorageDeviceUniqueIdProperty:      return "StorageDeviceUniqueIdProperty";
+    case StorageDeviceWriteCacheProperty:    return "StorageDeviceWriteCacheProperty";
+    case StorageMiniportProperty:            return "StorageMiniportProperty";
+    case StorageAccessAlignmentProperty:     return "StorageAccessAlignmentProperty";
+    case StorageDeviceSeekPenaltyProperty:   return "StorageDeviceSeekPenaltyProperty";
+    case StorageDeviceTrimProperty:          return "StorageDeviceTrimProperty";
+    case StorageDeviceWriteAggregationProperty: return "StorageDeviceWriteAggregationProperty";
+    case StorageDeviceDeviceTelemetryProperty:  return "StorageDeviceDeviceTelemetryProperty";
+    default:                                 return "Unknown";
+    }
+}
 
 NTSTATUS FilterHandleQueryProperty(
     _In_ STORAGE_PROPERTY_ID PropertyId,

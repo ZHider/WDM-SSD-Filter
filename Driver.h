@@ -7,8 +7,6 @@ Module Name: Driver.h — WDM Boot-Start filter
 #include <ntddk.h>
 #include <ntddstor.h>
 #include <ntdddisk.h>
-#include <ntddscsi.h>
-#include <ata.h>
 #include <ntstrsafe.h>
 
 #define SSDFILTER_REG_PATH \
@@ -36,5 +34,4 @@ NTSTATUS SsdFilterDispatch(_In_ PDEVICE_OBJECT, _Inout_ PIRP);
 NTSTATUS FilterHandleQueryProperty(_In_ STORAGE_PROPERTY_ID, _In_ PVOID, _In_ size_t, _In_ size_t);
 NTSTATUS FilterHandleAtaPassThrough(_In_ PIRP, _In_ PVOID, _In_ size_t, _In_ size_t);
 NTSTATUS FilterHandleScsiPassThrough(_In_ PIRP, _In_ PVOID, _In_ size_t, _In_ size_t);
-PCSTR  DebugPropertyIdToString(_In_ STORAGE_PROPERTY_ID);
 BOOLEAN RegistryIsDiskTargeted(_In_ PCWSTR, _In_ ULONG);
