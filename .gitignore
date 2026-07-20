@@ -361,3 +361,24 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# ================================================================
+# KMDF / WDK driver-specific
+# ================================================================
+
+# Driver build outputs
+*.sys
+*.cat
+*.cer
+
+# WPP tracing generated files
+*.tmh
+
+# CodeGraph index
+.codegraph/
+
+# VS Copilot index cache
+CopilotIndices/
+
+# Reference docs (not part of the driver)
+windows-driver-docs-staging/
