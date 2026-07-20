@@ -20,11 +20,13 @@ VOID SlogInit(VOID)
     if (NT_SUCCESS(ZwOpenKey(&key, KEY_READ, &oa))) {
         UNICODE_STRING valName;
         RtlInitUnicodeString(&valName, L"LogEnabled");
-        ULONG data = 0, dataLen = sizeof(data);
+        UCHAR buf[sizeof(KEY_VALUE_PARTIAL_INFORMATION) + sizeof(ULONG)];
+        ULONG bufLen = sizeof(buf);
+        RtlZeroMemory(buf, sizeof(buf));
+
         if (NT_SUCCESS(ZwQueryValueKey(key, &valName, KeyValuePartialInformation,
-                                        &data, sizeof(data), &dataLen)) &&
-            dataLen >= sizeof(KEY_VALUE_PARTIAL_INFORMATION) + sizeof(ULONG)) {
-            PKEY_VALUE_PARTIAL_INFORMATION info = (PKEY_VALUE_PARTIAL_INFORMATION)&data;
+                                        buf, sizeof(buf), &bufLen))) {
+            PKEY_VALUE_PARTIAL_INFORMATION info = (PKEY_VALUE_PARTIAL_INFORMATION)buf;
             if (info->Type == REG_DWORD && info->DataLength >= sizeof(ULONG))
                 g_LogEnabled = (*(PULONG)info->Data) != 0;
         }
@@ -37,6 +39,7 @@ VOID SlogInit(VOID)
         sizeof(SLOG_BUFFER), 'goLS');
     if (!g_LogBuffer) { g_LogEnabled = FALSE; return; }
     RtlZeroMemory(g_LogBuffer, sizeof(*g_LogBuffer));
+    LOG_DRV("Ring-buffer logger initialized");
 }
 
 VOID TrimTrailingSpaceA(_In_ PCSTR Src, _Out_writes_(DstSize) PSTR Dst, _In_ size_t DstSize)
