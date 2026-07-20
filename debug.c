@@ -23,30 +23,3 @@ PCSTR DebugPropertyIdToString(_In_ STORAGE_PROPERTY_ID Id)
     }
 }
 
-VOID DebugDumpDeviceDescriptor(_In_ PSTORAGE_DEVICE_DESCRIPTOR Desc)
-{
-    DBG_INFO("  DeviceDescriptor: Version=%lu Size=%lu",
-             Desc->Version, Desc->Size);
-    DBG_INFO("    DeviceType=0x%02X Removable=%d BusType=%d",
-             Desc->DeviceType, Desc->RemovableMedia, Desc->BusType);
-    DBG_INFO("    VendorIdOffset=%lu ProductIdOffset=%lu SerialNumberOffset=%lu",
-             Desc->VendorIdOffset, Desc->ProductIdOffset, Desc->SerialNumberOffset);
-
-    if (Desc->SerialNumberOffset && Desc->SerialNumberOffset < Desc->Size) {
-        DBG_INFO("    SerialNumber = \"%s\"",
-                 (PCSTR)((PUCHAR)Desc + Desc->SerialNumberOffset));
-    }
-    if (Desc->ProductIdOffset && Desc->ProductIdOffset < Desc->Size) {
-        DBG_INFO("    ProductId    = \"%s\"",
-                 (PCSTR)((PUCHAR)Desc + Desc->ProductIdOffset));
-    }
-}
-VOID DebugDumpSeekPenalty(_In_ PDEVICE_SEEK_PENALTY_DESCRIPTOR Desc)
-{
-    UNREFERENCED_PARAMETER(Desc);
-}
-
-VOID DebugDumpTrim(_In_ PDEVICE_TRIM_DESCRIPTOR Desc)
-{
-    UNREFERENCED_PARAMETER(Desc);
-}

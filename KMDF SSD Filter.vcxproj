@@ -18,10 +18,12 @@
     <ClCompile Include="dispatch.c" />
     <ClCompile Include="Driver.c" />
     <ClCompile Include="filter.c" />
+    <ClCompile Include="log.c" />
     <ClCompile Include="registry.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Driver.h" />
+    <ClInclude Include="log.h" />
   </ItemGroup>
   <ItemGroup>
     <Inf Include="KMDFSSDFilter.inf" />

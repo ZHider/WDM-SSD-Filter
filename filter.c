@@ -1,9 +1,9 @@
 /*++
-Module Name: filter.c — WDM version
-Abstract: IOCTL buffer patching (SeekPenalty/Trim/ATA/SCSI).
+Module Name: filter.c — IOCTL data patching + ring-buffer logging
 --*/
 
 #include "Driver.h"
+#include "log.h"
 
 NTSTATUS FilterHandleQueryProperty(
     _In_ STORAGE_PROPERTY_ID PropertyId,
@@ -13,15 +13,12 @@ NTSTATUS FilterHandleQueryProperty(
 {
     UNREFERENCED_PARAMETER(OutputLength);
 
-    DbgPrint("[SsdFilter] QueryProperty: PropertyId=%d (%s) Info=%llu\n",
-             PropertyId, DebugPropertyIdToString(PropertyId), (ULONG64)Information);
-
     switch (PropertyId) {
 
     case StorageDeviceSeekPenaltyProperty:
         if (Information >= sizeof(DEVICE_SEEK_PENALTY_DESCRIPTOR)) {
             PDEVICE_SEEK_PENALTY_DESCRIPTOR spd = (PDEVICE_SEEK_PENALTY_DESCRIPTOR)OutputBuffer;
-            DbgPrint("[SsdFilter] INTERCEPT SeekPenalty: %d => FALSE\n", spd->IncursSeekPenalty);
+            LOG_FLT("SeekPenalty: IncursSeekPenalty=%d -> FALSE", spd->IncursSeekPenalty);
             spd->IncursSeekPenalty = FALSE;
         }
         break;
@@ -29,7 +26,7 @@ NTSTATUS FilterHandleQueryProperty(
     case StorageDeviceTrimProperty:
         if (Information >= sizeof(DEVICE_TRIM_DESCRIPTOR)) {
             PDEVICE_TRIM_DESCRIPTOR td = (PDEVICE_TRIM_DESCRIPTOR)OutputBuffer;
-            DbgPrint("[SsdFilter] INTERCEPT Trim: %d => TRUE\n", td->TrimEnabled);
+            LOG_FLT("Trim: TrimEnabled=%d -> TRUE", td->TrimEnabled);
             td->TrimEnabled = TRUE;
         }
         break;
@@ -37,14 +34,26 @@ NTSTATUS FilterHandleQueryProperty(
     case StorageDeviceProperty:
         if (Information >= sizeof(STORAGE_DEVICE_DESCRIPTOR)) {
             PSTORAGE_DEVICE_DESCRIPTOR desc = (PSTORAGE_DEVICE_DESCRIPTOR)OutputBuffer;
-            DbgPrint("[SsdFilter] INTERCEPT DeviceProperty: BusType=%d\n", desc->BusType);
+            PCSTR vendor = "", product = "", revision = "";
+            if (desc->VendorIdOffset && desc->VendorIdOffset < desc->Size)
+                vendor = (PCSTR)((PUCHAR)desc + desc->VendorIdOffset);
+            if (desc->ProductIdOffset && desc->ProductIdOffset < desc->Size)
+                product = (PCSTR)((PUCHAR)desc + desc->ProductIdOffset);
+            if (desc->ProductRevisionOffset && desc->ProductRevisionOffset < desc->Size)
+                revision = (PCSTR)((PUCHAR)desc + desc->ProductRevisionOffset);
+
+            LOG_FLT("DeviceProp: BusType=%d Vendor='%s' Product='%s' Rev='%s'",
+                    desc->BusType, vendor, product, revision);
+
             if (desc->BusType == BusTypeAta || desc->BusType == BusTypeSata) {
                 ULONG ataOffset = desc->Size;
                 if (ataOffset + 512 <= (ULONG)Information) {
                     PUSHORT data = (PUSHORT)((PUCHAR)desc + ataOffset);
                     USHORT w217 = data[217];
-                    DbgPrint("[SsdFilter] Word217: 0x%04X => 0x0001\n", w217);
+                    LOG_FLT("ATA Word217: 0x%04X -> 0x0001", w217);
                     if (w217 != 1) data[217] = 1;
+                } else {
+                    LOG_FLT("DeviceProp: ATA data out of range, offset=%lu", ataOffset);
                 }
             }
         }
@@ -79,7 +88,7 @@ NTSTATUS FilterHandleAtaPassThrough(
         if ((cmd == 0xEC || cmd == 0xA1) && aptd->DataBuffer && aptd->DataTransferLength >= 512) {
             PUSHORT data = (PUSHORT)aptd->DataBuffer;
             USHORT w217 = data[217];
-            DbgPrint("[SsdFilter] ATA IDENTIFY Word217: 0x%04X => 0x0001\n", w217);
+            LOG_FLT("ATA IDENTIFY(cmd=0x%02X) Word217: 0x%04X -> 0x0001", cmd, w217);
             if (w217 != 1) data[217] = 1;
         }
     }
@@ -110,7 +119,7 @@ NTSTATUS FilterHandleScsiPassThrough(
         if (evpd && page == 0xB1 && sptd->DataBuffer && sptd->DataTransferLength >= 6) {
             PUCHAR vpd = (PUCHAR)sptd->DataBuffer;
             USHORT rot = (USHORT)((vpd[4] << 8) | vpd[5]);
-            DbgPrint("[SsdFilter] SCSI VPD 0xB1 RotationRate: 0x%04X => 0x0001\n", rot);
+            LOG_FLT("SCSI VPD B1 RotationRate: 0x%04X -> 0x0001", rot);
             if (rot != 1) { vpd[4] = 0; vpd[5] = 1; }
         }
     }

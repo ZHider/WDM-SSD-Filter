@@ -22,13 +22,12 @@ Module Name: Driver.h — WDM Boot-Start filter
 #define DBG_TRACE(fmt, ...)
 
 typedef struct _FILTER_DEVICE_EXTENSION {
-    PDEVICE_OBJECT  SelfDevice;
     PDEVICE_OBJECT  LowerDevice;
     BOOLEAN         IsTargetDisk;
     BOOLEAN         Matched;
+    ULONG           DiskNumber;
     WCHAR           DeviceDesc[128];
 } FILTER_DEVICE_EXTENSION, *PFILTER_DEVICE_EXTENSION;
-
 DRIVER_INITIALIZE DriverEntry;
 DRIVER_ADD_DEVICE SsdFilterAddDevice;
 DRIVER_UNLOAD     SsdFilterUnload;
