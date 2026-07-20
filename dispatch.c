@@ -59,7 +59,7 @@ static NTSTATUS IoCompletionRoutine(PDEVICE_OBJECT dev, PIRP Irp, PVOID Context)
     return STATUS_SUCCESS;
 }
 
-NTSTATUS SsdFilterDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp)
+NTSTATUS SsdFilterDispatch(_In_ PDEVICE_OBJECT DeviceObject, _Inout_ PIRP Irp)
 {
     PFILTER_DEVICE_EXTENSION dx = (PFILTER_DEVICE_EXTENSION)DeviceObject->DeviceExtension;
     PIO_STACK_LOCATION irpSp;
