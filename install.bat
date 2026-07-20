@@ -16,6 +16,7 @@ sc create SsdFilter type= kernel start= boot binPath= \SystemRoot\System32\drive
 
 echo [3/4] Configure...
 reg add "HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters" /v TargetDisks /t REG_MULTI_SZ /d "%TARGET_DISKS%" /f
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters" /v LogEnabled /t REG_DWORD /d 1 /f
 powershell -NoProfile -Command ^"$k='HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e967-e325-11ce-bfc1-08002be10318}'; $v=(Get-ItemProperty -Path $k -Name UpperFilters -ErrorAction SilentlyContinue).UpperFilters; if ($v -notcontains 'SsdFilter') { $v = @($v) + 'SsdFilter' -ne ''; Set-ItemProperty -Path $k -Name UpperFilters -Value $v -Type MultiString }"
 
 echo [4/4] Verify...

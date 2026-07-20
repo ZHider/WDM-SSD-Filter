@@ -36,16 +36,16 @@ typedef struct _SLOG_BUFFER {
 
 extern SLOG_BUFFER* g_LogBuffer;
 extern PDEVICE_OBJECT g_ControlDevice;
+extern BOOLEAN g_LogEnabled;
 
 VOID SlogInit(VOID);
 VOID SlogCleanup(VOID);
 VOID SlogWrite(_In_ USHORT Source, _In_ USHORT Line, _In_ PCSTR Format, ...);
 NTSTATUS SlogCreateControlDevice(_In_ PDRIVER_OBJECT DriverObject);
 NTSTATUS SlogHandleControlIrp(_Inout_ PIRP Irp);
-
-#define LOG_DRV(fmt, ...)     SlogWrite(SLOG_SRC_DRIVER,   __LINE__, fmt, ##__VA_ARGS__)
-#define LOG_ADD(fmt, ...)     SlogWrite(SLOG_SRC_ADDDEV,   __LINE__, fmt, ##__VA_ARGS__)
-#define LOG_DIS(fmt, ...)     SlogWrite(SLOG_SRC_DISPATCH, __LINE__, fmt, ##__VA_ARGS__)
-#define LOG_CMP(fmt, ...)     SlogWrite(SLOG_SRC_COMPLETE, __LINE__, fmt, ##__VA_ARGS__)
-#define LOG_FLT(fmt, ...)     SlogWrite(SLOG_SRC_FILTER,   __LINE__, fmt, ##__VA_ARGS__)
-#define LOG_REG(fmt, ...)     SlogWrite(SLOG_SRC_REGISTRY, __LINE__, fmt, ##__VA_ARGS__)
+#define LOG_DRV(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_DRIVER,   __LINE__, fmt, ##__VA_ARGS__); } while(0)
+#define LOG_ADD(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_ADDDEV,   __LINE__, fmt, ##__VA_ARGS__); } while(0)
+#define LOG_DIS(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_DISPATCH, __LINE__, fmt, ##__VA_ARGS__); } while(0)
+#define LOG_CMP(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_COMPLETE, __LINE__, fmt, ##__VA_ARGS__); } while(0)
+#define LOG_FLT(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_FILTER,   __LINE__, fmt, ##__VA_ARGS__); } while(0)
+#define LOG_REG(fmt, ...)     do { if (g_LogEnabled) SlogWrite(SLOG_SRC_REGISTRY, __LINE__, fmt, ##__VA_ARGS__); } while(0)

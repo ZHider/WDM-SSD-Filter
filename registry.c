@@ -78,29 +78,28 @@ BOOLEAN RegistryIsDiskTargeted(_In_ PCWSTR DescSubstring, _In_ ULONG DiskNumber)
     WCHAR list[4096] = { 0 };
     ULONG count = 0;
     NTSTATUS status;
-    WCHAR diskStr[64];
-
-    RtlStringCchPrintfW(diskStr, ARRAYSIZE(diskStr), L"DiskNumber:%lu", DiskNumber);
 
     status = RegistryLoadTargetList(list, sizeof(list), &count);
     if (!NT_SUCCESS(status) || count == 0)
         return FALSE;
 
-    {
-        PWSTR p = list;
-        while (*p) {
-            LOG_REG("Check '%ws' in '%ws' d#='%ws'", p, DescSubstring, diskStr);
-            if (_wcsicmp(p, diskStr) == 0) {
-                LOG_REG("MATCH by DiskNumber");
-                return TRUE;
-            }
-            if (DescSubstring && wcslen(DescSubstring) > 0 &&
-                wcsstr(DescSubstring, p) != NULL) {
-                LOG_REG("MATCH by substring");
-                return TRUE;
-            }
-            p += wcslen(p) + 1;
+    WCHAR diskStr[64] = L"";
+    if (DiskNumber != 0xFFFFFFFF)
+        RtlStringCchPrintfW(diskStr, ARRAYSIZE(diskStr), L"DiskNumber:%lu", DiskNumber);
+
+    PWSTR p = list;
+    while (*p) {
+        LOG_REG("Check '%ws' in '%ws' d#='%ws'", p, DescSubstring, diskStr);
+        if (DiskNumber != 0xFFFFFFFF && _wcsicmp(p, diskStr) == 0) {
+            LOG_REG("MATCH by DiskNumber");
+            return TRUE;
         }
+        if (DescSubstring && wcslen(DescSubstring) > 0 &&
+            wcsstr(DescSubstring, p) != NULL) {
+            LOG_REG("MATCH by substring");
+            return TRUE;
+        }
+        p += wcslen(p) + 1;
     }
 
     LOG_REG("No match for '%ws' '%ws'", DescSubstring, diskStr);

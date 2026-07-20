@@ -7,14 +7,36 @@ Module Name: log.c — Ring-buffer logger, PASSIVE_LEVEL safe
 
 SLOG_BUFFER* g_LogBuffer = NULL;
 PDEVICE_OBJECT g_ControlDevice = NULL;
+BOOLEAN g_LogEnabled = FALSE;
 
 VOID SlogInit(VOID)
 {
+    /* Check registry LogEnabled (REG_DWORD) */
+    UNICODE_STRING path;
+    OBJECT_ATTRIBUTES oa;
+    HANDLE key = NULL;
+    RtlInitUnicodeString(&path, SSDFILTER_REG_PATH);
+    InitializeObjectAttributes(&oa, &path, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
+    if (NT_SUCCESS(ZwOpenKey(&key, KEY_READ, &oa))) {
+        UNICODE_STRING valName;
+        RtlInitUnicodeString(&valName, L"LogEnabled");
+        ULONG data = 0, dataLen = sizeof(data);
+        if (NT_SUCCESS(ZwQueryValueKey(key, &valName, KeyValuePartialInformation,
+                                        &data, sizeof(data), &dataLen)) &&
+            dataLen >= sizeof(KEY_VALUE_PARTIAL_INFORMATION) + sizeof(ULONG)) {
+            PKEY_VALUE_PARTIAL_INFORMATION info = (PKEY_VALUE_PARTIAL_INFORMATION)&data;
+            if (info->Type == REG_DWORD && info->DataLength >= sizeof(ULONG))
+                g_LogEnabled = (*(PULONG)info->Data) != 0;
+        }
+        ZwClose(key);
+    }
+
+    if (!g_LogEnabled) return;
+
     g_LogBuffer = (SLOG_BUFFER*)ExAllocatePool2(POOL_FLAG_NON_PAGED,
         sizeof(SLOG_BUFFER), 'goLS');
-    if (!g_LogBuffer) return;
+    if (!g_LogBuffer) { g_LogEnabled = FALSE; return; }
     RtlZeroMemory(g_LogBuffer, sizeof(*g_LogBuffer));
-    LOG_DRV("Ring-buffer logger initialized");
 }
 
 VOID SlogCleanup(VOID)
@@ -95,6 +117,7 @@ NTSTATUS SlogHandleControlIrp(_Inout_ PIRP Irp)
 
 NTSTATUS SlogCreateControlDevice(_In_ PDRIVER_OBJECT DriverObject)
 {
+    if (!g_LogEnabled) return STATUS_SUCCESS;
     UNICODE_STRING devName, symName;
     NTSTATUS status;
 

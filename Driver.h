@@ -26,9 +26,9 @@ typedef struct _FILTER_DEVICE_EXTENSION {
     BOOLEAN         IsTargetDisk;
     BOOLEAN         Matched;
     ULONG           DiskNumber;
+    ULONG           TryCount;
     WCHAR           DeviceDesc[128];
 } FILTER_DEVICE_EXTENSION, *PFILTER_DEVICE_EXTENSION;
-DRIVER_INITIALIZE DriverEntry;
 DRIVER_ADD_DEVICE SsdFilterAddDevice;
 DRIVER_UNLOAD     SsdFilterUnload;
 NTSTATUS SsdFilterPassThrough(_In_ PDEVICE_OBJECT, _Inout_ PIRP);
