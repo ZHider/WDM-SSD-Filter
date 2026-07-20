@@ -32,12 +32,15 @@ readlog.exe          环形缓冲区日志读取工具
 
 Windows 10 1607+ 强制驱动签名验证。加载本驱动需要以下任一条件：
 
-**方案 A：测试模式（开发/个人使用）**
+### 方案 A：测试模式（开发/个人使用）
 ```cmd
 REM 管理员执行
 bcdedit /set testsigning on
 ```
-重启后桌面右下角出现"测试模式"水印。然后用测试证书签名即可加载：
+重启后桌面右下角出现"测试模式"水印。
+
+- 安装提供的证书为受信任的根证书颁发机构
+- 或自签名测试证书签名加载：
 ```cmd
 REM 生成测试证书（一次性）
 makecert -r -pe -ss PrivateCertStore -n "CN=SsdFilterTest" SsdFilterTest.cer
@@ -45,7 +48,8 @@ REM 签名驱动
 signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 WDMSSDFilter.sys
 ```
 
-**方案 B：EV 代码签名证书（生产部署）**
+
+### 方案 B：EV 代码签名证书（生产部署）**
 1. 购买 EV 代码签名证书（DigiCert / Sectigo，约 $300-500/年）
 2. 用 EV 证书签名 `.sys`
 3. 可选：提交 HLK 测试通过后微软签发 WHQL 签名
@@ -53,18 +57,16 @@ signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 WDMSSDFilter.
 
 > ⚠️ **禁止** `bcdedit /set nointegritychecks on`——禁用完整性检查比测试模式危险数倍。
 
+## 2.2 驱动安装
+
 1. **签名驱动**（参照 [2.1 驱动签名要求](#21-驱动签名要求) 完成签名）。
 
-2. **编辑 `install.bat`**，确认 `TARGET_DISKS` 变量：
-   set TARGET_DISKS=VMware, VMware Virtual S
-   ```
-
-3. **以管理员身份运行**：
+2. **以管理员身份运行**：
    ```cmd
    install.bat
    ```
 
-4. **重启系统**。
+3. **重启系统**。
 
 ### 安装脚本做了什么
 
@@ -77,14 +79,14 @@ signtool sign /v /s PrivateCertStore /n "SsdFilterTest" /fd SHA256 WDMSSDFilter.
 
 ---
 
-## 4. 配置
+## 3. 配置
 
 所有配置项位于：
 ```
 HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters
 ```
 
-### 4.1 TargetDisks（必填）
+### 3.1 TargetDisks（必填）
 
 **类型**：`REG_MULTI_SZ`
 
@@ -113,7 +115,7 @@ Get-PhysicalDisk | Select DeviceNumber, FriendlyName, BusType, MediaType
 readlog.exe | findstr "Vendor="
 ```
 
-### 4.2 LogEnabled（可选）
+### 3.2 LogEnabled（可选）
 
 **类型**：`REG_DWORD`
 
@@ -126,16 +128,16 @@ readlog.exe | findstr "Vendor="
 
 ---
 
-## 5. 日志
+## 4. 日志
 
-### 5.1 读取日志
+### 4.1 读取日志
 
 ```cmd
 readlog.exe                # 输出到控制台
 readlog.exe C:\log.txt     # 保存到文件
 ```
 
-### 5.2 日志格式
+### 4.2 日志格式
 
 ```
 [      1] DRIVER  :  42 | Ring-buffer logger initialized
@@ -154,7 +156,7 @@ readlog.exe C:\log.txt     # 保存到文件
 | `REGISTRY` | 注册表加载及匹配尝试 |
 | `FILTER` | 实际数据修补事件 |
 
-### 5.3 环形缓冲区
+### 4.3 环形缓冲区
 
 - 容量：2048 条记录
 - 内存：非分页池，始终驻留
@@ -163,7 +165,7 @@ readlog.exe C:\log.txt     # 保存到文件
 
 ---
 
-## 6. 更新驱动
+## 5. 更新驱动
 
 驱动已安装，仅需替换 `.sys` 文件：
 
@@ -175,7 +177,7 @@ update.bat
 
 ---
 
-## 7. 卸载
+## 6. 卸载
 
 ```cmd
 uninstall.bat
@@ -188,14 +190,14 @@ uninstall.bat
 
 ---
 
-## 8. 注意事项
+## 7. 注意事项
 
-### 8.1 启动安全
+### 7.1 启动安全
 
 - 驱动设计为 **永不失败 AddDevice**：即使部分磁盘挂载失败，系统仍可正常启动
 - `UpperFilters` 列表中的 `partmgr` **不可删除**——卸载脚本已正确保护
 
-### 8.2 虚拟机兼容性
+### 7.2 虚拟机兼容性
 
 | 虚拟总线 | BusType | 识别方式 |
 |----------|---------|----------|
@@ -203,19 +205,19 @@ uninstall.bat
 | VMware NVMe | 17 | 自动排除（不匹配） |
 | Hyper-V SCSI | — | 需根据实际 Vendor/Product 调整 |
 
-### 8.3 性能
+### 7.3 性能
 
 - 仅拦截 5 种 IOCTL 类型，其余全部直通
 - 匹配识别仅执行一次（首次 IOCTL 完成后缓存结果）
 - 禁用日志时零附加内存开销
 
-### 8.4 调试
+### 7.4 调试
 
 - **不要在生产环境启用内核调试器 `DbgPrint`**
 - 使用 `readlog.exe` 替代 `DbgView`——环形缓冲区在 BOOT_START 阶段即可工作
 - `LogEnabled=0` 完全消除日志子系统开销
 
-### 8.5 已知限制
+### 7.5 已知限制
 
 - 仅支持 `BusTypeAta` / `BusTypeSata` 的 ATA Word 217 修补（SCSI/SAS/NVMe 通过 SeekPenalty + VPD 处理）
 - 需测试签名或 EV 签名才能加载
