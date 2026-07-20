@@ -8,7 +8,6 @@ Abstract: Queries the lower disk device for SerialNumber, ModelNumber,
 #include "Driver.h"
 
 #ifdef ALLOC_PRAGMA
-#pragma alloc_text(PAGE, QueryDeviceProperty)
 #pragma alloc_text(PAGE, IdentifyQueryDiskInfo)
 #endif
 
@@ -21,12 +20,12 @@ static NTSTATUS QueryDeviceProperty(
     _In_  STORAGE_PROPERTY_ID PropertyId,
     _Out_writes_bytes_(OutBufSize) PVOID OutBuf,
     _In_  ULONG               OutBufSize,
-    _Out_ PULONG              BytesReturned)
+    _Out_ PULONG_PTR          BytesReturned)
 {
     NTSTATUS status;
     WDF_MEMORY_DESCRIPTOR inDesc, outDesc;
     STORAGE_PROPERTY_QUERY query = { 0 };
-    ULONG returned = 0;
+    ULONG_PTR returned = 0;
 
     PAGED_CODE();
 
@@ -85,7 +84,7 @@ NTSTATUS IdentifyQueryDiskInfo(
     /* ── 1. StorageDeviceProperty → SerialNumber & ModelNumber ── */
     {
         PSTORAGE_DEVICE_DESCRIPTOR desc;
-        ULONG returned = 0;
+        ULONG_PTR returned = 0;
 
         RtlZeroMemory(buf, bufSize);
         status = QueryDeviceProperty(LowerTarget, StorageDeviceProperty,
@@ -117,8 +116,7 @@ NTSTATUS IdentifyQueryDiskInfo(
     /* ── 2. StorageDeviceSeekPenaltyProperty ── */
     {
         DEVICE_SEEK_PENALTY_DESCRIPTOR spd = { 0 };
-        ULONG returned = 0;
-
+        ULONG_PTR returned = 0;
         status = QueryDeviceProperty(LowerTarget, StorageDeviceSeekPenaltyProperty,
                                      &spd, sizeof(spd), &returned);
         if (NT_SUCCESS(status)) {
@@ -132,8 +130,7 @@ NTSTATUS IdentifyQueryDiskInfo(
     /* ── 3. StorageDeviceTrimProperty ── */
     {
         DEVICE_TRIM_DESCRIPTOR td = { 0 };
-        ULONG returned = 0;
-
+        ULONG_PTR returned = 0;
         status = QueryDeviceProperty(LowerTarget, StorageDeviceTrimProperty,
                                      &td, sizeof(td), &returned);
         if (NT_SUCCESS(status)) {

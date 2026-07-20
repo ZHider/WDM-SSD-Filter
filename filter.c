@@ -150,7 +150,7 @@ NTSTATUS FilterHandleAtaPassThrough(
 
     status = WdfRequestRetrieveInputBuffer(Request, sizeof(ATA_PASS_THROUGH_DIRECT),
                                            &inBuf, &inLen);
-    if (!NT_SUCCESS(status) || !inBuf) return STATUS_NOT_HANDLED;
+    if (!NT_SUCCESS(status) || !inBuf) return STATUS_UNSUCCESSFUL;
 
     aptd = (PATA_PASS_THROUGH_DIRECT)inBuf;
 
@@ -158,11 +158,11 @@ NTSTATUS FilterHandleAtaPassThrough(
     if (aptd->AtaFlags & ATA_FLAGS_DATA_IN) {
         UCHAR command = aptd->CurrentTaskFile[6]; /* Command register */
 
-        DBG_TRACE("  AtaPassThrough: Command=0x%02X DataBufferLength=%lu",
-                  command, aptd->DataBufferLength);
+        DBG_TRACE("  AtaPassThrough: Command=0x%02X DataTransferLength=%lu",
+                  command, (ULONG)aptd->DataTransferLength);
 
         if ((command == 0xEC || command == 0xA1) &&
-            aptd->DataBuffer && aptd->DataBufferLength >= 512) {
+            aptd->DataBuffer && aptd->DataTransferLength >= 512) {
 
             PUSHORT identifyData = (PUSHORT)aptd->DataBuffer;
             USHORT word217 = identifyData[217];
@@ -207,7 +207,7 @@ NTSTATUS FilterHandleScsiPassThrough(
     status = WdfRequestRetrieveInputBuffer(Request,
                                            sizeof(SCSI_PASS_THROUGH_DIRECT),
                                            &inBuf, &inLen);
-    if (!NT_SUCCESS(status) || !inBuf) return STATUS_NOT_HANDLED;
+    if (!NT_SUCCESS(status) || !inBuf) return STATUS_UNSUCCESSFUL;
 
     sptd = (PSCSI_PASS_THROUGH_DIRECT)inBuf;
 

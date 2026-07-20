@@ -106,6 +106,8 @@ NTSTATUS IdentifyQueryDiskInfo(
     _Out_                       PBOOLEAN HasSeekPenalty,
     _Out_                       PBOOLEAN HasTrim);
 
+/* filter.c */
+BOOLEAN  FilterShouldIntercept(_In_ PFILTER_DEVICE_CONTEXT ctx, _In_ ULONG IoControlCode);
 NTSTATUS FilterHandleQueryProperty(
     _In_ PFILTER_DEVICE_CONTEXT ctx,
     _In_ STORAGE_PROPERTY_ID    PropertyId,

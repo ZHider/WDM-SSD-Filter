@@ -111,7 +111,7 @@ NTSTATUS EvtDevicePrepareHardware(
     {
         STORAGE_DEVICE_NUMBER sdn = { 0 };
         WDF_MEMORY_DESCRIPTOR outDesc;
-        ULONG returned = 0;
+        ULONG_PTR returned = 0;
 
         WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&outDesc, &sdn, sizeof(sdn));
         status = WdfIoTargetSendIoctlSynchronously(

@@ -1,6 +1,5 @@
 ;
-; SsdFilter.inf — SSD 伪装过滤驱动 (Win11 x64)
-; 安装为 DiskDrive 类的 Upper Filter
+; SsdFilter.inf — SSD spoofing upper filter (Win10 1903+ / Win11)
 ;
 [Version]
 Signature   = "$WINDOWS NT$"
@@ -18,61 +17,46 @@ DefaultDestDir = 13
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-KMDFSSDFilter.sys = 1,,
+KMDFSSDFilter.sys  = 1,,
 
-; ═══════════════════════════════════════════
-;  Manufacturer / Models
-; ═══════════════════════════════════════════
 [Manufacturer]
-%StdMfg% = Standard,NT$ARCH$.10.0...16299
+%StdMfg% = Standard,NT$ARCH$.10.0...18362
 
-; 匹配所有磁盘设备 (*), 作为 Upper Filter 加载
-[Standard.NT$ARCH$.10.0...16299]
+[Standard.NT$ARCH$.10.0...18362]
 %SsdFilter.DeviceDesc% = SsdFilter_Install, *
 
-; ═══════════════════════════════════════════
-;  Install Section
-; ═══════════════════════════════════════════
-[SsdFilter_Install.NT]
+; ---- DDInstall: base section ----
+[SsdFilter_Install.NT$ARCH$]
 CopyFiles = SsdFilter.CopyFiles
 
-[SsdFilter_Install.NT.Services]
-AddService = SsdFilter,,SsdFilter_Service
+[SsdFilter_Install.NT$ARCH$.Services]
+AddService = SsdFilter,0x2,SsdFilter_Service
 
-; ── Declarative Upper Filter (Win10 1903+) ──
-; Replaces the legacy HKR,,"UpperFilters" registry hack.
-; See: install/inf-addfilter-directive.md
-[SsdFilter_Install.NT.Filters]
+[SsdFilter_Install.NT$ARCH$.Wdf]
+KmdfService = SsdFilter, SsdFilter_wdfsect
+
+[SsdFilter_Install.NT$ARCH$.Filters]
 AddFilter = SsdFilter,, SsdFilter_FilterSection
 
 [SsdFilter_FilterSection]
 FilterPosition = Upper
 
-; ═══════════════════════════════════════════
-;  Service Configuration
-; ═══════════════════════════════════════════
+; ---- Service ----
 [SsdFilter_Service]
 DisplayName    = %SsdFilter.SvcDesc%
-ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
-StartType      = 3               ; SERVICE_DEMAND_START
-ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
 ServiceBinary  = %13%\KMDFSSDFilter.sys
 
-; ═══════════════════════════════════════════
-;  KMDF Version Binding
-; ═══════════════════════════════════════════
+; ---- KMDF ----
 [SsdFilter_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
 
-; ═══════════════════════════════════════════
-;  Copy Files
-; ═══════════════════════════════════════════
+; ---- Copy ----
 [SsdFilter.CopyFiles]
 KMDFSSDFilter.sys
 
-; ═══════════════════════════════════════════
-;  Strings
-; ═══════════════════════════════════════════
 [Strings]
 ProviderName         = "Custom"
 StdMfg               = "Standard disk drives"
@@ -80,19 +64,6 @@ DiskName             = "SsdFilter Installation Disk"
 SsdFilter.DeviceDesc = "SSD Filter Driver"
 SsdFilter.SvcDesc    = "SSD Filter Driver Service"
 
-;
-; 安装后配置 (通过注册表 REG_MULTI_SZ):
-;
-; 路径: HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters
-; 值名: TargetDisks  类型: REG_MULTI_SZ
-;
-; 支持三种格式:
-;   1) 磁盘序列号:       "WD-WCC3F0123456"
-;   2) 物理磁盘号:       "DiskNumber:2"
-;   3) 型号_序列号组合:  "WDC WD10EZEX-00WN4A0_WD-WCC3F0123456"
-;
-; PowerShell 一键配置:
-;   $key = "HKLM:\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters"
-;   New-Item -Path $key -Force
-;   Set-ItemProperty -Path $key -Name "TargetDisks" ^
-;     -Value @("DiskNumber:2") -Type MultiString
+; TargetDisks registry (REG_MULTI_SZ) at:
+;   HKLM\SYSTEM\CurrentControlSet\Services\SsdFilter\Parameters
+; Formats: serial / "DiskNumber:N" / Model_Serial
