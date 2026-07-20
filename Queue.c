@@ -156,6 +156,7 @@ VOID EvtIoDeviceControl(
             PSTORAGE_PROPERTY_QUERY pq = (PSTORAGE_PROPERTY_QUERY)queryBuf;
             compCtx->PropertyId = pq->PropertyId;
             compCtx->QueryType  = pq->QueryType;
+        }
     }
 
     WdfRequestSetCompletionRoutine(Request, FilterIoCompletion, compCtx);

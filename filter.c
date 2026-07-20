@@ -128,9 +128,6 @@ NTSTATUS FilterHandleQueryProperty(
 
 /*
  * Handle IOCTL_ATA_PASS_THROUGH_DIRECT / IOCTL_ATA_PASS_THROUGH completion.
-
-/*
- * Handle IOCTL_ATA_PASS_THROUGH_DIRECT / IOCTL_ATA_PASS_THROUGH completion.
  * Intercepts ATA IDENTIFY DEVICE (0xEC) / IDENTIFY PACKET DEVICE (0xA1)
  * and patches Word 217 (rotation rate) to 0x0001 (non-rotating / SSD).
  */
